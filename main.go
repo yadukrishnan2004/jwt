@@ -17,6 +17,8 @@ func main(){
 	r.POST("signup",controller.SignUp)
 	r.POST("login",controller.Login)
 	r.POST("logout",controller.Logout)
+	r.POST("refresh",controller.Refresh)
+
 
 	admin:=r.Group("/admin")
 	admin.Use(middleware.Middleware())
