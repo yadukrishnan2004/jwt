@@ -1,100 +1,118 @@
 package utils
 
 import (
+	"fmt"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type Jwt struct {
-	UserID string `json:"userId"`
+	UserID 	uint
+	Email	string
+	Role 	string
 	jwt.RegisteredClaims
 }
 
-func GenerateToken(user string) (string, error) {
-	claims := Jwt{
-		UserID: user,
+func GenerateAccessToken(u uint,r string) (string,error) {
+	now:=time.Now()
+	Claims:=Jwt{
+		UserID:	u,
+		Role: 	r,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer:		"Yadhu-krishnan-api",
+			Subject:	fmt.Sprint(u),
+			Audience: 	jwt.ClaimStrings{"user-Service"},
+			IssuedAt: 	jwt.NewNumericDate(now),
+			ExpiresAt: 	jwt.NewNumericDate(now.Add(15*time.Minute)),
 		},
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	st, err := token.SignedString([]byte("Yadhu"))
+	Token:=jwt.NewWithClaims(jwt.SigningMethodHS256,Claims)
+	Acctoken,err:=Token.SignedString([]byte("Yadhu-krishnan-p-AccessToken"))
 	if err != nil {
-		return "", err
+		return "",err
 	}
-	return st, nil
+	return Acctoken,nil
 }
 
-func GenerateRefreshtoken(user string) (string, error) {
-	claims := Jwt{
-		UserID: user,
+func GenerateRefreshtoken(u uint,r string)(string,error){
+	now:=time.Now()
+	Claims:=Jwt{
+		UserID: u,
+		Role: 	r,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(7 * 24 * time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer: "Yadhu-krishnan-api",
+			Subject: fmt.Sprint(u),
+			Audience: jwt.ClaimStrings{"user-Service"},
+			IssuedAt: jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(24*7*time.Hour)),
 		},
 	}
+	Token:=jwt.NewWithClaims(jwt.SigningMethodHS256,Claims)
+	refresh,err:=Token.SignedString([]byte("Yadhu-krishnan-p-RefreshToken"))
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	ss, err := token.SignedString([]byte("Yadhu"))
-	if err != nil {
-		return "", err
+	if err !=nil{
+		return "",err
 	}
-	return ss, nil
-
+	return refresh,nil
 }
 
-func ValidateToken(token string) (*Jwt, error) {
-	stoken, err := jwt.ParseWithClaims(token, &Jwt{}, func(token *jwt.Token) (any, error) {
-		return []byte("Yadhu"), nil
-	})
-	if err != nil {
-		return nil, err
+
+func ValidateAccessToken(s string)(*Jwt,error){
+	Claims:=&Jwt{}
+
+	t,err:=jwt.ParseWithClaims(
+		s,
+		Claims,
+		func(t *jwt.Token)(any,error){ 
+			if _,ok:=t.Method.(*jwt.SigningMethodHMAC);!ok{
+				return nil,jwt.ErrInvalidKeyType
+			} 
+			return []byte("Yadhu-krishnan-p-AccessToken"),nil
+		},
+		jwt.WithAudience("user-Service"),
+		jwt.WithIssuer("Yadhu-krishnan-api"),
+	)
+
+	if err != nil{
+		return nil,err
 	}
-	claims, ok := stoken.Claims.(*Jwt)
-	if !ok || !stoken.Valid {
-		return nil, jwt.ErrTokenInvalidClaims
+	if !t.Valid {
+		return nil,jwt.ErrTokenInvalidClaims
 	}
-	return claims, nil
+
+	return Claims,nil
 }
 
-func ValidateRefreshtoken(token string) (*Jwt, error) {
-	tokens, err := jwt.ParseWithClaims(token, &Jwt{}, func(token *jwt.Token) (any, error) {
-		return []byte("Yadhu"), nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	claims, ok := tokens.Claims.(*Jwt)
-	if !tokens.Valid || !ok {
-		return nil, jwt.ErrTokenInvalidClaims
-	}
-	return claims, nil
+func ValidateRefreshToken(s string)(*Jwt,error){
+	Claims:=&Jwt{}
 
+	token,err:=jwt.ParseWithClaims(
+		s,
+		Claims,
+		func(t *jwt.Token)(any,error){
+			if _,ok:=t.Method.(*jwt.SigningMethodHMAC);!ok{
+				return nil,jwt.ErrTokenInvalidClaims
+			}
+			return []byte("Yadhu-krishnan-p-RefreshToken"),nil
+		},
+	)
+	if err !=nil{
+		return nil,err
+	}
+	if !token.Valid{
+		return nil,jwt.ErrTokenExpired
+	}
+	return Claims,nil
 }
 
-func Refresh(c *gin.Context) {
-	token, err := c.Cookie("refresh")
+func Hash(s string)(string){
+	H,_:=bcrypt.GenerateFromPassword([]byte(s),bcrypt.DefaultCost)
+	return string(H)
+}
 
-	if err != nil {
-		c.JSON(400, gin.H{"err": "missing refresh token"})
-		return
-	}
-
-	claims, erre := ValidateRefreshtoken(token)
-	if erre != nil {
-		c.JSON(400, gin.H{"err": "invalid refresh token"})
-		return
-	}
-	newtok, err := GenerateToken(claims.UserID)
-	if err != nil {
-		c.JSON(500, gin.H{"err": "could not generate token"})
-		return
-	}
-	c.SetCookie("Auth", newtok, 15*60, "/", "localhost", false, true)
-	c.JSON(200, gin.H{"access_token": newtok})
-
+func CheckHash(h string,p string)(error){
+	return bcrypt.CompareHashAndPassword([]byte(h),[]byte(p))
 }

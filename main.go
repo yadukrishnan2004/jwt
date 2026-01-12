@@ -1,30 +1,25 @@
 package main
 
 import (
+	"jwt/config"
 	"jwt/controller"
 	"jwt/middleware"
-	"jwt/models"
-	"jwt/utils"
 
 	"github.com/gin-gonic/gin"
 )
 
 func init() {
-	models.SetupDb()
+	config.ConnectDB()
+	config.AdminSeeding()
 }
-func main() {
-
-	r := gin.Default()
-
-	public:=r.Group("/api")
-	public.POST("/register",controller.Signup)
-	public.POST("/login",controller.Login)
-	public.GET("/refresh",utils.Refresh)
+func main(){
+	r:=gin.Default()
+	r.POST("signup",controller.SignUp)
+	r.POST("login",controller.Login)
+	r.POST("logout",controller.Logout)
 
 	admin:=r.Group("/admin")
 	admin.Use(middleware.Middleware())
-	admin.GET("/user",controller.Getuser)
-
-	r.Run(":8000")
-
+	admin.GET("/get",controller.GetUsers)
+	r.Run(":8080")
 }
